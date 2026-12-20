@@ -157,8 +157,8 @@ Example validation error:
 **Prerequisites:** Node.js 20 or newer, and MongoDB, either installed locally ([Community Server](https://www.mongodb.com/try/download/community)) or a free [MongoDB Atlas](https://www.mongodb.com/atlas) cluster.
 
 ```bash
-git clone https://github.com/<your-username>/apptrack.git
-cd apptrack
+git clone https://github.com/shubhya7681/APPTRACK.git
+cd APPTRACK
 npm run install:all          # installs server and client dependencies
 
 cp server/.env.example server/.env
@@ -202,12 +202,13 @@ npm test --prefix client
 ```
 
 - **Server unit tests (21):** Zod validators, and the full middleware pipeline (auth, validation, error mapping, 404s, malformed JSON) with the database layer mocked.
-- **Server integration tests (24):** every endpoint against a real MongoDB: registration and login rules, ownership (user A gets 404 for user B's data), filters, regex-safe search, sorting, pagination, status history, clearing dates and the stats numbers. They use `mongodb-memory-server` by default (it downloads a MongoDB binary on first run), or set `MONGO_URI_TEST` to use your own instance.
+- **Server integration tests (26):** every endpoint against a real MongoDB: registration and login rules, ownership (user A gets 404 for user B's data), filters, regex-safe search, sorting, pagination, status history, clearing dates and the stats numbers. They use `mongodb-memory-server` by default (it downloads a MongoDB binary on first run), or set `MONGO_URI_TEST` to use your own instance. Two of these tests (status-change ownership and out-of-range pages) were written with Code0's Test Writer.
 - **Client tests (15):** form validation and submission, server errors shown on the right field, login flow, redirect of logged-out users, restoring and expiring sessions, and the dashboard's Retry.
 - **CI:** GitHub Actions runs all of the above and a production build on every push.
 
 ### Bugs found and fixed during testing
 
+- **Applied date not set when status was left out.** Creating an application through the API without a `status` left `appliedDate` empty, because the default `'applied'` status is only filled in by Mongoose after the check in the service runs. The integration tests caught it; fixed by treating a missing status as `'applied'` in `createApplication`.
 - **Email with spaces rejected at sign-up.** In Zod 4, `z.email().trim()` checks the format *before* trimming, so `" me@mail.com "` failed. Fixed by trimming and lowercasing first and then checking the format (`z.string().trim().toLowerCase().pipe(z.email())`). A unit test covers it.
 - **"Clear filters" briefly brought the old search back.** The debounced search value was written back to the URL after the filters were cleared, causing a flicker and an extra request. Fixed by syncing only when the debounced text changes.
 - **Log out button on mobile.** On narrow screens it sat next to the logo instead of on the right; fixed in the CSS.
@@ -235,42 +236,42 @@ npm test --prefix client
 
 ## AI development experience: Code0
 
-<!--
-  FILL THIS IN YOURSELF, from what you actually did in Code0.
-  The evaluators also score "independent understanding", so describe real prompts,
-  what Code0 suggested, what you changed or rejected, and how you checked it.
-  Delete this comment when done.
--->
+I used the [Code0 (CodeZero) VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) with a free OpenRouter model. I used it to understand the codebase, write tests, and review my commits. Its overviews were fast and mostly right, but it got several file names and details wrong. So I treated it as a starting point and checked everything it said or wrote by opening the files, running the tests, and in one case breaking the code on purpose to make sure a new test actually catches the bug.
 
-I used the [Code0 VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) throughout development. *(Write 2–3 sentences: how you generally used it, where it saved time, and where you still had to think for yourself.)*
+### Setup problems I solved first
+
+- **Code0 was reading the wrong project.** My user folder was itself a Git repository, so Code0 searched all my projects instead of AppTrack. I ran `git init` inside the project so it became its own repository, reloaded VS Code, and Code0 picked up the right code.
+- **The free "Auto" model failed** with a "DEGRADED function cannot be invoked" error, so I switched to a specific free model.
+- **Graph and Git Tree need a remote.** Code0 showed "This repository has no remote". Pushing to GitHub fixed it.
+- **Free tier limit.** I hit OpenRouter's limit of 50 free requests a day, because each Code0 answer uses many tool calls (every file read or search counts). After that I gave exact file paths in my prompts so it searched less.
 
 ### Tasks where I used Code0
 
-#### 1. *(Task name, e.g. Understanding the request flow)*
-- **What I asked Code0:**
-- **How it helped:**
+#### 1. Understanding the request flow (Chat)
+- **What I asked:** explain how a request goes from the React login form to the `requireAuth` middleware and then to the applications list endpoint, listing the files in order.
+- **How it helped:** a clear overview in about two minutes. The most useful part was how `router.use(requireAuth)` protects every applications route at once, and how the axios interceptor in `api/client.js` adds the Bearer token to every request.
+- **What I verified myself:** I opened every file it named and found mistakes. It said the login form was in `components/AuthForm.jsx`, which doesn't exist (`AuthForm` is inside `pages/AuthPages.jsx`). It said login goes to the Applications page, when it actually goes to the Dashboard or back to the page the user was trying to open. It said the controller validates the login input, when the Zod `validate()` middleware does that before the controller runs. It said the controller queries the database, but the service layer does. It also skipped five files in the flow (`AuthContext.jsx`, `api/auth.js`, `api/applications.js`, `middleware/validate.js`, `services/application.service.js`).
+- **Outcome:** I wrote out the correct 12-step flow myself. Lesson: the big picture was right, but file names and details had to be checked against the code.
+
+#### 2. Writing tests (Test Writer agent)
+- **What I asked:** two integration tests that weren't covered yet: (1) a user can't change the status of another user's application (404, and the database is unchanged), and (2) a page beyond the last page returns an empty list with the correct total.
+- **How it helped:** it followed the style of the existing test file, reused the `createApp_` and `auth` helpers, put each test in the right `describe` block, and showed me each change before writing it.
 - **What I verified myself:**
-- **Outcome:**
+  - Before allowing test 1, I checked that the application was created with `otherToken`, so it really belongs to the other user. Without that, the test would check the wrong thing.
+  - For test 2, I checked that `total: 3` and `totalPages: 1` match the test data (3 applications for me; the other user's one must not be counted).
+  - I removed the user check from `getApplication` on purpose. Two tests failed, including the new one, which proved it catches this security bug. Then I restored the line and all tests passed again.
+  - Running the full suite also showed one *existing* test failing. It was a real bug (the applied date wasn't set when the status was left out); I fixed it and committed the fix separately.
+- **Outcome:** 2 new tests (47 server tests in total, all passing), plus one real bug found and fixed.
 
-#### 2. *(Task name)*
-- **What I asked Code0:**
-- **How it helped:**
-- **What I verified myself:**
-- **Outcome:**
-
-#### 3. *(Task name)*
-- **What I asked Code0:**
-- **How it helped:**
-- **What I verified myself:**
-- **Outcome:**
-
-#### 4. *(optional)*
-
-#### 5. *(optional)*
+#### 3. Reviewing commits (Git Tree)
+- **What I used:** Code0's Git Tree view, to review my history and diffs before submitting.
+- **How it helped:** it showed all commits as a timeline, and that my local `main` and `origin/main` pointed at the same commit, so everything was pushed.
+- **What I verified myself:** I opened the Test Writer commit and confirmed it only changed `applications.test.js` (17 lines, nothing in `server/src`), and that the bug-fix commit only changed `createApplication`. While checking with `git diff` before committing, I also caught an extra space I had left on a line after the break-it-on-purpose test, and removed it.
+- **Outcome:** a clean history with one change per commit, all pushed, and GitHub Actions passing.
 
 ### What I learned about working with an AI coding tool
 
-*(A few honest sentences: where it was reliable, where it was wrong, and how you checked its output.)*
+Code0 saved me time on reading code and writing tests in the project's existing style, and the step where it shows each change before writing it made reviewing easy. But it confidently named a file that doesn't exist and described the flow slightly wrong, so I can't take its output as fact. What worked for me: use it for direction, then verify by opening the files, running the tests, and checking that a new test fails when the code is broken. Giving it exact file paths also made its answers more accurate and used fewer requests.
 
 ## Author
 
