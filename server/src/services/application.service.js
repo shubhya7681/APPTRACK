@@ -39,8 +39,10 @@ export async function getApplication(userId, id) {
 
 export async function createApplication(userId, data) {
   const doc = { ...data, user: userId };
+  // A missing status becomes 'applied' (the schema default), so treat it the same way here.
+  const status = doc.status ?? 'applied';
   // Anything past "wishlist" has been applied to; default the date to today.
-  if (doc.status && doc.status !== 'wishlist' && !doc.appliedDate) {
+  if (status !== 'wishlist' && !doc.appliedDate) {
     doc.appliedDate = new Date();
   }
   return Application.create(doc);
