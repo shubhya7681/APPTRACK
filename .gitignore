@@ -6,3 +6,7 @@ coverage/
 .DS_Store
 .vscode/*
 !.vscode/extensions.json
+
+# My personal notes (not for GitHub)
+code0-notes.txt
+code0-screenshots
