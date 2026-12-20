@@ -102,6 +102,12 @@ describe('listing applications', () => {
     expect(page1.body.pagination.totalPages).toBe(2);
   });
 
+  it('returns an empty items array and the correct total for a page beyond the last', async () => {
+    const res = await request(app).get('/api/applications?page=5').set(auth()).expect(200);
+    expect(res.body.items).toEqual([]);
+    expect(res.body.pagination).toMatchObject({ page: 5, total: 3, totalPages: 1 });
+  });
+
   it('rejects invalid query parameters', async () => {
     await request(app).get('/api/applications?limit=500').set(auth()).expect(400);
     await request(app).get('/api/applications?sortBy=password').set(auth()).expect(400);
@@ -137,6 +143,17 @@ describe('reading, updating and deleting', () => {
   it('rejects an empty update', async () => {
     const created = await createApp_({ company: 'Alpha', role: 'Intern' });
     await request(app).patch(`/api/applications/${created.id}`).set(auth()).send({}).expect(400);
+  });
+
+  it("returns 404 when changing another user's application status and leaves it unchanged", async () => {
+    const theirs = await createApp_({ company: 'Theirs', role: 'Intern', status: 'applied' }, otherToken);
+    await request(app)
+      .patch(`/api/applications/${theirs.id}/status`)
+      .set(auth())
+      .send({ status: 'interview' })
+      .expect(404);
+    const inDb = await Application.findById(theirs.id);
+    expect(inDb.status).toBe('applied');
   });
 
   it('records status changes in the history, ignoring no-op changes', async () => {
